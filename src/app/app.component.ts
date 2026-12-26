@@ -1,4 +1,6 @@
 import { Component, inject } from '@angular/core';
+import { FocusViewComponent } from './focus-view/focus-view.component';
+import { LayoutService } from './layout.service';
 import { PrimengMusicComponent } from './primeng-music/primeng-music.component';
 import { PrimengPlaylistComponent } from './primeng-playlist/primeng-playlist.component';
 import { SpotifyAuthService } from './spotify-auth.service';
@@ -10,9 +12,10 @@ import { WelcomeComponent } from './welcome/welcome.component';
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css'],
   standalone: true,
-  imports: [WelcomeComponent, PrimengPlaylistComponent, PrimengMusicComponent],
+  imports: [WelcomeComponent, PrimengPlaylistComponent, PrimengMusicComponent, FocusViewComponent],
 })
 export class AppComponent {
   readonly isAuthenticated = inject(SpotifyAuthService).isAuthenticated;
+  readonly layout = inject(LayoutService).layout;
   selectedPlaylists: Playlist[] = [];
 }

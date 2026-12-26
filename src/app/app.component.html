@@ -1,8 +1,10 @@
-@if (isAuthenticated()) {
+@if (!isAuthenticated()) {
+  <app-welcome></app-welcome>
+} @else if (layout() === 'focus') {
+  <app-focus-view role="main"></app-focus-view>
+} @else {
   <main class="content">
     <app-primeng-playlist #playlists (selectedPlaylistsChange)="selectedPlaylists = $event"></app-primeng-playlist>
     <app-primeng-music [class.pushed]="playlists.isOpen()" [selectedPlaylists]="selectedPlaylists"></app-primeng-music>
   </main>
-} @else {
-  <app-welcome></app-welcome>
 }

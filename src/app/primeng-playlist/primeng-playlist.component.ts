@@ -23,21 +23,29 @@ import {
   afterNextRender,
   computed,
   inject,
+  input,
+  output,
   signal,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, expand, map, switchMap } from 'rxjs';
-import { Playlist, PlaylistGroup, SpotifyPlaylist, pickImage } from '../spotify.models';
+import { MenuOption, PlaylistMenuComponent } from '../playlist-menu/playlist-menu.component';
+import {
+  GROUP_PREFIX,
+  ORDER_KEY,
+  ownPlaylistPages,
+  readGroups,
+  readStrings,
+  searchEntries,
+  storeGroups,
+  toEntries,
+  toggleCollapsed,
+} from '../playlist-list';
+import { Playlist, PlaylistGroup } from '../spotify.models';
 import { SpotifyService } from '../spotify.service';
 
 const SELECTION_KEY = 'selectedPlaylists';
-const GROUPS_KEY = 'playlistGroups';
-const ORDER_KEY = 'playlistOrder';
-/** Préfixe des groupes dans l'ordre de la liste ; un id Spotify ne contient pas de « : ». */
-const GROUP_PREFIX = 'group:';
-const MAX_PLAYLISTS = 200;
 
 /** Part de la ligne glissée qui doit recouvrir une autre ligne du même groupe pour la déplacer. */
 const EDGE_INSET = 0.25;
@@ -58,13 +66,6 @@ const rowAnimation = trigger('row', [
   transition(':leave', [style({ overflow: 'hidden' }), animate('250ms ease-in-out', hidden)]),
 ]);
 
-/** Élément de la liste : un groupe avec ses playlists, ou une playlist seule. */
-interface Entry {
-  key: string;
-  group?: PlaylistGroup;
-  playlists: Playlist[];
-}
-
 @Component({
   selector: 'app-primeng-playlist',
   templateUrl: './primeng-playlist.component.html',
@@ -78,6 +79,7 @@ interface Entry {
     CdkDropList,
     CdkScrollable,
     NgTemplateOutlet,
+    PlaylistMenuComponent,
   ],
   animations: [rowAnimation],
 })
@@ -85,15 +87,26 @@ export class PrimengPlaylistComponent implements OnInit {
   /** Playlists actives, dans l'ordre des colonnes du tableau. */
   @Output() selectedPlaylistsChange = new EventEmitter<Playlist[]>();
 
+  /**
+   * Playlists à organiser, si le composant ne sert qu'à modifier l'ordre et les groupes. Sinon
+   * il charge lui-même les playlists, et permet aussi de choisir celles à afficher.
+   */
+  readonly playlistsToEdit = input<Playlist[] | null>(null);
+  readonly isEditing = computed(() => this.playlistsToEdit() !== null);
+  /** L'utilisateur a terminé ses modifications, déjà enregistrées. */
+  readonly editingDone = output();
+
   readonly playlists = signal<Playlist[]>([]);
   readonly isLoading = signal(false);
   readonly hasError = signal(false);
 
   readonly search = signal('');
-  readonly groups = signal<PlaylistGroup[]>(readStored(GROUPS_KEY).filter(isGroup));
+  readonly groups = signal<PlaylistGroup[]>(readGroups());
   readonly isNamingGroup = signal(false);
   /** Nom actuel du groupe en train d'être renommé. */
   readonly renamedGroup = signal<string | null>(null);
+  /** Groupe dont la suppression attend une confirmation. */
+  readonly groupToDelete = signal<string | null>(null);
   /** Le nom saisi est déjà celui d'un groupe. */
   readonly isNameTaken = signal(false);
   /** Sur mobile, la liste se déroule sous l'en-tête. */
@@ -102,37 +115,14 @@ export class PrimengPlaylistComponent implements OnInit {
   readonly isStill = signal(false);
 
   /** Ids actifs, y compris ceux pas encore chargés. */
-  private readonly selectedIds = signal<string[]>(readStored(SELECTION_KEY).filter(isString));
+  private readonly selectedIds = signal<string[]>(readStrings(SELECTION_KEY));
   /** Ordre choisi pour les groupes et les playlists seules ; vide tant que rien n'a été déplacé. */
-  private readonly order = signal<string[]>(readStored(ORDER_KEY).filter(isString));
+  private readonly order = signal<string[]>(readStrings(ORDER_KEY));
 
   /** Groupes et playlists seules, de haut en bas. Ce qui n'a pas encore de place est en tête. */
-  readonly entries = computed<Entry[]>(() => {
-    const grouped = new Set(this.groups().flatMap(({ ids }) => ids));
-    const rank = new Map(this.order().map((key, index) => [key, index]));
-    const rankOf = ({ key, group }: Entry) => rank.get(key) ?? (group ? -2 : -1);
-    return [
-      ...this.groups().map((group) => ({
-        key: GROUP_PREFIX + group.name,
-        group,
-        playlists: this.toPlaylists(group.ids),
-      })),
-      ...this.playlists()
-        .filter(({ id }) => !grouped.has(id))
-        .map((playlist) => ({ key: playlist.id, playlists: [playlist] })),
-    ].sort((a, b) => rankOf(a) - rankOf(b));
-  });
+  readonly entries = computed(() => toEntries(this.playlists(), this.groups(), this.order()));
   /** Éléments affichés ; une recherche masque ceux sans résultat. */
-  readonly visibleEntries = computed(() =>
-    this.search()
-      ? this.entries()
-          .map((entry) => ({
-            ...entry,
-            playlists: entry.playlists.filter((playlist) => this.matches(playlist)),
-          }))
-          .filter(({ playlists }) => playlists.length)
-      : this.entries()
-  );
+  readonly visibleEntries = computed(() => searchEntries(this.entries(), this.search()));
   /** Playlists actives, dans l'ordre de la liste. */
   readonly active = computed(() => {
     const selected = new Set(this.selectedIds());
@@ -148,6 +138,7 @@ export class PrimengPlaylistComponent implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly groupNameInput = viewChild<ElementRef<HTMLInputElement>>('groupName');
   private readonly newNameInput = viewChild<ElementRef<HTMLInputElement>>('newName');
+  private readonly cancelDeleteButton = viewChild<ElementRef<HTMLButtonElement>>('cancelDelete');
   private readonly dropLists = viewChildren(CdkDropList);
   /** Sens du glissement en cours, et position la plus avancée dans ce sens. */
   private dragged: { isDown: boolean; furthest: number } | null = null;
@@ -155,7 +146,10 @@ export class PrimengPlaylistComponent implements OnInit {
   private isOverGroup = false;
 
   ngOnInit(): void {
-    this.loadPlaylists();
+    const playlists = this.playlistsToEdit();
+    if (!playlists) return this.loadPlaylists();
+    this.withoutAnimation();
+    this.playlists.set(playlists);
   }
 
   loadPlaylists(): void {
@@ -163,23 +157,8 @@ export class PrimengPlaylistComponent implements OnInit {
     this.hasError.set(false);
     this.isLoading.set(true);
 
-    // Le profil est nécessaire en premier : il sert à ne garder que les playlists
-    // de l'utilisateur, les seules qu'il peut modifier.
-    this.spotifyService
-      .getUserProfile()
-      .pipe(
-        switchMap((user) =>
-          this.spotifyService.getUserPlaylists(null).pipe(
-            expand((page) =>
-              page.next && this.playlists().length < MAX_PLAYLISTS
-                ? this.spotifyService.getUserPlaylists(page.next)
-                : EMPTY
-            ),
-            map((page) => toOwnPlaylists(page.items, user.id))
-          )
-        ),
-        takeUntilDestroyed(this.destroyRef)
-      )
+    ownPlaylistPages(this.spotifyService)
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (playlists) => {
           this.withoutAnimation();
@@ -397,6 +376,7 @@ export class PrimengPlaylistComponent implements OnInit {
   }
 
   startRenaming(name: string): void {
+    this.groupToDelete.set(null);
     this.isNamingGroup.set(false);
     this.isNameTaken.set(false);
     this.renamedGroup.set(name);
@@ -433,16 +413,46 @@ export class PrimengPlaylistComponent implements OnInit {
     if (this.isNameTaken()) this.cancelRenaming();
   }
 
-  toggleCollapsed(name: string): void {
-    this.storeGroups(
-      this.groups().map((group) =>
-        group.name === name ? { ...group, collapsed: !group.collapsed } : group
-      )
+  /** Playlists à proposer pour chaque groupe : d'abord celles qui ne sont dans aucun autre. */
+  readonly candidates = computed(() => {
+    const options = this.entries().flatMap(({ group, playlists }) =>
+      playlists.map((playlist) => ({ playlist, group: group?.name }))
     );
+    return new Map(
+      this.groups().map(({ name }): [string, MenuOption[]] => [
+        name,
+        options
+          .filter(({ group }) => group !== name)
+          .sort((a, b) => Number(!!a.group) - Number(!!b.group))
+          .map(({ playlist: { id, name, image }, group }) => ({
+            id,
+            name,
+            image,
+            detail: group && `Déplacer depuis « ${group} »`,
+          })),
+      ])
+    );
+  });
+
+  /** Ajoute la playlist à la fin du groupe, en la retirant de celui où elle était. */
+  addToGroup(name: string, id: string): void {
+    this.move(id, name, Infinity);
+  }
+
+  toggleCollapsed(name: string): void {
+    this.storeGroups(toggleCollapsed(this.groups(), name));
+  }
+
+  /** Demande confirmation, ou y renonce si elle est déjà demandée pour ce groupe. */
+  askToDelete(name: string): void {
+    this.groupToDelete.update((current) => (current === name ? null : name));
+    // Le focus va sur « Annuler » : une touche Entrée de trop ne supprime rien.
+    afterNextRender(() => this.cancelDeleteButton()?.nativeElement.focus(), { injector: this.injector });
   }
 
   /** Supprime le groupe ; ses playlists prennent sa place dans la liste. */
   deleteGroup(name: string): void {
+    this.groupToDelete.set(null);
     this.storeOrder(
       this.entries().flatMap(({ key, group, playlists }) =>
         group?.name === name ? playlists.map(({ id }) => id) : key
@@ -464,7 +474,7 @@ export class PrimengPlaylistComponent implements OnInit {
 
   private storeGroups(groups: PlaylistGroup[]): void {
     this.groups.set(groups);
-    localStorage.setItem(GROUPS_KEY, JSON.stringify(groups));
+    storeGroups(groups);
   }
 
   private select(ids: string[]): void {
@@ -481,42 +491,9 @@ export class PrimengPlaylistComponent implements OnInit {
     const byId = new Map(this.playlists().map((playlist) => [playlist.id, playlist]));
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
-
-  private matches(playlist: Playlist): boolean {
-    return normalize(playlist.name).includes(normalize(this.search()));
-  }
-}
-
-function toOwnPlaylists(items: (SpotifyPlaylist | null)[], userId: string): Playlist[] {
-  return items
-    .filter((item): item is SpotifyPlaylist => item?.owner?.id === userId)
-    .map((item) => ({ id: item.id, name: item.name, image: pickImage(item.images) }));
 }
 
 /** Groupe affiché à cet endroit de l'écran, null en dehors des groupes. */
 function groupAt(x: number, y: number): Element | null {
   return document.elementFromPoint(x, y)?.closest('.group') ?? null;
-}
-
-/** Pour chercher sans tenir compte des majuscules ni des accents. */
-function normalize(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-}
-
-function readStored(key: string): unknown[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
-
-function isString(value: unknown): value is string {
-  return typeof value === 'string';
-}
-
-function isGroup(value: unknown): value is PlaylistGroup {
-  const group = value as PlaylistGroup | null;
-  return isString(group?.name) && Array.isArray(group.ids) && group.ids.every(isString);
 }

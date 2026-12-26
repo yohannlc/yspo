@@ -12,8 +12,8 @@ import {
 
 export const SPOTIFY_API_URL = 'https://api.spotify.com/v1';
 
-/** Nombre de titres likés par page (maximum autorisé par Spotify). */
-export const LIKED_TRACKS_PAGE_SIZE = 50;
+/** Nombre de titres par page (maximum autorisé par Spotify pour les titres likés). */
+export const TRACKS_PAGE_SIZE = 50;
 
 /**
  * Au-delà, on considère que la lecture est injoignable : le navigateur n'autorise
@@ -41,9 +41,9 @@ export class SpotifyService {
 
   /** `page` commence à 0 : les pages peuvent être chargées dans n'importe quel ordre. */
   getUserLikedTracks(page: number): Observable<SpotifyPage<SpotifySavedTrack>> {
-    const offset = page * LIKED_TRACKS_PAGE_SIZE;
+    const offset = page * TRACKS_PAGE_SIZE;
     return this.http.get<SpotifyPage<SpotifySavedTrack>>(
-      `${SPOTIFY_API_URL}/me/tracks?limit=${LIKED_TRACKS_PAGE_SIZE}&offset=${offset}`
+      `${SPOTIFY_API_URL}/me/tracks?limit=${TRACKS_PAGE_SIZE}&offset=${offset}`
     );
   }
 
@@ -53,15 +53,22 @@ export class SpotifyService {
     );
   }
 
+  /** Comme `getUserLikedTracks`, pour les titres d'une playlist. */
+  getPlaylistTracks(playlistId: string, page: number): Observable<SpotifyPage<SpotifyPlaylistItem>> {
+    return this.http.get<SpotifyPage<SpotifyPlaylistItem>>(
+      `${this.playlistItemsUrl(playlistId)}?limit=${TRACKS_PAGE_SIZE}&offset=${page * TRACKS_PAGE_SIZE}`
+    );
+  }
+
   addTrackToPlaylist(playlistId: string, trackId: string): Observable<unknown> {
     return this.http.post(this.playlistItemsUrl(playlistId), {
       uris: [`spotify:track:${trackId}`],
     });
   }
 
-  removeTrackFromPlaylist(playlistId: string, trackId: string): Observable<unknown> {
+  removeTracksFromPlaylist(playlistId: string, trackIds: string[]): Observable<unknown> {
     return this.http.delete(this.playlistItemsUrl(playlistId), {
-      body: { items: [{ uri: `spotify:track:${trackId}` }] },
+      body: { items: trackIds.map((id) => ({ uri: `spotify:track:${id}` })) },
     });
   }
 
@@ -86,6 +93,44 @@ export class SpotifyService {
           .pipe(map(() => device.name));
       })
     );
+  }
+
+  // --- LECTEUR (les commandes sont réservées aux comptes Premium) ---
+
+  /** Lecture en cours, ou null si aucun appareil n'est actif. */
+  getPlaybackState(): Observable<SpotifyPlaybackState | null> {
+    return this.http.get<SpotifyPlaybackState | null>(`${SPOTIFY_API_URL}/me/player`);
+  }
+
+  /** Lance les titres donnés, ou reprend la lecture en pause si la liste est vide. */
+  play(trackIds: string[], deviceId: string | null): Observable<unknown> {
+    const body = trackIds.length ? { uris: trackIds.map((id) => `spotify:track:${id}`) } : null;
+    return this.http.put(`${SPOTIFY_API_URL}/me/player/play`, body, {
+      params: deviceId ? { device_id: deviceId } : {},
+      responseType: 'text',
+    });
+  }
+
+  pause(): Observable<unknown> {
+    return this.http.put(`${SPOTIFY_API_URL}/me/player/pause`, null, { responseType: 'text' });
+  }
+
+  skip(direction: 'next' | 'previous'): Observable<unknown> {
+    return this.http.post(`${SPOTIFY_API_URL}/me/player/${direction}`, null, { responseType: 'text' });
+  }
+
+  seek(positionMs: number): Observable<unknown> {
+    return this.http.put(`${SPOTIFY_API_URL}/me/player/seek`, null, {
+      params: { position_ms: Math.round(positionMs) },
+      responseType: 'text',
+    });
+  }
+
+  setVolume(percent: number): Observable<unknown> {
+    return this.http.put(`${SPOTIFY_API_URL}/me/player/volume`, null, {
+      params: { volume_percent: Math.round(percent) },
+      responseType: 'text',
+    });
   }
 
   private playlistItemsUrl(playlistId: string): string {

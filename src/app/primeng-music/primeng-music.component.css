@@ -17,6 +17,10 @@ h1 {
   font-size: 1.5rem;
 }
 
+app-settings {
+  float: right;
+}
+
 .subtitle {
   color: var(--text-muted);
   font-size: 0.9rem;

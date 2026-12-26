@@ -50,7 +50,7 @@ describe('SpotifyService et son intercepteur', () => {
     const url = 'https://api.spotify.com/v1/playlists/p1/items';
     service.getPlaylistItems('p1', null).subscribe();
     service.addTrackToPlaylist('p1', 't1').subscribe();
-    service.removeTrackFromPlaylist('p1', 't1').subscribe();
+    service.removeTracksFromPlaylist('p1', ['t1']).subscribe();
     flushMicrotasks();
 
     http.expectOne(`${url}?limit=100`).flush({ items: [], next: null, total: 0 });

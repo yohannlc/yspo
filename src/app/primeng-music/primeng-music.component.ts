@@ -12,9 +12,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScrollerOptions } from 'primeng/api';
 import { TableModule } from 'primeng/table';
-import { EMPTY, Subject, auditTime, catchError, expand, finalize, map, of, switchMap, timer } from 'rxjs';
-import { Playlist, SpotifySavedTrack, Track, pickImage } from '../spotify.models';
-import { LIKED_TRACKS_PAGE_SIZE, SpotifyService } from '../spotify.service';
+import { EMPTY, Subject, auditTime, catchError, finalize, map, of, switchMap, timer } from 'rxjs';
+import { PlaylistContentService } from '../playlist-content.service';
+import { SettingsComponent } from '../settings/settings.component';
+import { Playlist, Track, TrackRef, toTrack } from '../spotify.models';
+import { TRACKS_PAGE_SIZE, SpotifyService } from '../spotify.service';
 
 /** Pendant un défilement rapide, on ne charge les pages traversées que par intervalles. */
 const SCROLL_LOAD_INTERVAL_MS = 150;
@@ -25,16 +27,15 @@ const PLAYING_MESSAGE_MS = 4000;
 /** Durée du glissement des colonnes vers leur nouvelle place. */
 const COLUMN_MOVE_MS = 300;
 
-type LoadStatus = 'loading' | 'loaded' | 'error';
-
 @Component({
   selector: 'app-primeng-music',
   templateUrl: './primeng-music.component.html',
   styleUrls: ['./primeng-music.component.css'],
   standalone: true,
-  imports: [TableModule],
+  imports: [TableModule, SettingsComponent],
 })
 export class PrimengMusicComponent implements OnInit {
+  private readonly contents = inject(PlaylistContentService);
   private playlists: Playlist[] = [];
 
   /** Nom de la playlist survolée ; il reste en place pendant le fondu de sortie. */
@@ -46,9 +47,7 @@ export class PrimengMusicComponent implements OnInit {
     this.tooltipVisible.set(false);
     this.animateColumns(this.playlists, playlists);
     this.playlists = playlists;
-    playlists
-      .filter((playlist) => !this.playlistStatus().has(playlist.id))
-      .forEach((playlist) => this.loadPlaylistTracks(playlist.id));
+    this.contents.load(playlists);
   }
   get selectedPlaylists(): Playlist[] {
     return this.playlists;
@@ -65,16 +64,12 @@ export class PrimengMusicComponent implements OnInit {
   readonly likedTracks = signal<(Track | null)[]>([]);
   readonly isLoading = signal(false);
   readonly hasError = signal(false);
-  readonly updateError = signal<string | null>(null);
+  readonly updateError = this.contents.updateError;
   /** Dernière lecture lancée à distance, affichée brièvement. */
   readonly playing = signal<{ track: string; device: string } | null>(null);
 
   /** État de chargement du contenu de chaque playlist, par id. */
-  readonly playlistStatus = signal<ReadonlyMap<string, LoadStatus>>(new Map());
-
-  /** Cases cochées et modifications en cours d'envoi : "playlistId|trackId". */
-  private readonly membership = signal<ReadonlySet<string>>(new Set());
-  private readonly pending = signal<ReadonlySet<string>>(new Set());
+  readonly playlistStatus = this.contents.status;
 
   /** Pages de titres likés chargées ou en cours de chargement. */
   private readonly requestedPages = new Set<number>();
@@ -195,8 +190,8 @@ export class PrimengMusicComponent implements OnInit {
   loadVisibleTracks(): void {
     this.hasError.set(false);
     const { first, last } = this.visibleRows;
-    const lastPage = Math.floor(Math.max(first, last - 1) / LIKED_TRACKS_PAGE_SIZE);
-    for (let page = Math.floor(first / LIKED_TRACKS_PAGE_SIZE); page <= lastPage; page++) {
+    const lastPage = Math.floor(Math.max(first, last - 1) / TRACKS_PAGE_SIZE);
+    for (let page = Math.floor(first / TRACKS_PAGE_SIZE); page <= lastPage; page++) {
       if (!this.requestedPages.has(page)) this.loadTracksPage(page);
     }
   }
@@ -215,8 +210,8 @@ export class PrimengMusicComponent implements OnInit {
         next: ({ items, total }) => {
           this.likedTracks.update((current) => {
             const tracks = current.length ? [...current] : new Array<Track | null>(total).fill(null);
-            const offset = page * LIKED_TRACKS_PAGE_SIZE;
-            items.slice(0, tracks.length - offset).forEach((item, i) => (tracks[offset + i] = toTrack(item)));
+            const offset = page * TRACKS_PAGE_SIZE;
+            items.slice(0, tracks.length - offset).forEach((item, i) => (tracks[offset + i] = toTrack(item?.track)));
             return tracks;
           });
         },
@@ -243,100 +238,23 @@ export class PrimengMusicComponent implements OnInit {
   }
 
   loadPlaylistTracks(playlistId: string): void {
-    this.setPlaylistStatus(playlistId, 'loading');
-
-    this.spotifyService
-      .getPlaylistItems(playlistId, null)
-      .pipe(
-        expand(({ next }) => (next ? this.spotifyService.getPlaylistItems(playlistId, next) : EMPTY)),
-        takeUntilDestroyed(this.destroyRef)
-      )
-      .subscribe({
-        next: ({ items }) => {
-          const keys = items
-            .map((entry) => (entry?.item ?? entry?.track)?.id)
-            .filter((id) => !!id)
-            .map((id) => toKey(playlistId, id!));
-          this.membership.update((current) => new Set([...current, ...keys]));
-        },
-        error: (error) => {
-          console.error(`Erreur lors du chargement de la playlist ${playlistId}`, error);
-          this.setPlaylistStatus(playlistId, 'error');
-        },
-        complete: () => this.setPlaylistStatus(playlistId, 'loaded'),
-      });
+    this.contents.reload(playlistId);
   }
 
-  isSelected(playlistId: string, trackId: string): boolean {
-    return this.membership().has(toKey(playlistId, trackId));
+  isSelected(playlistId: string, track: TrackRef): boolean {
+    return this.contents.has(playlistId, track);
   }
 
-  /**
-   * Une case n'est modifiable qu'une fois la playlist entièrement chargée (sinon un
-   * titre déjà présent paraît absent et serait ajouté en double), et tant qu'aucune
-   * modification n'est en cours d'envoi pour cette même case.
-   */
-  isDisabled(playlistId: string, trackId: string): boolean {
-    return (
-      !trackId ||
-      this.playlistStatus().get(playlistId) !== 'loaded' ||
-      this.pending().has(toKey(playlistId, trackId))
-    );
+  isDisabled(playlistId: string, track: TrackRef): boolean {
+    return this.contents.isLocked(playlistId, track);
   }
 
-  toggleTrack(playlistId: string, trackId: string, checked: boolean): void {
-    if (this.isDisabled(playlistId, trackId)) return;
-
-    const key = toKey(playlistId, trackId);
-    this.updateError.set(null);
-    this.pending.update((set) => withKey(set, key, true));
-    // Mise à jour immédiate de l'affichage, annulée si Spotify refuse.
-    this.membership.update((set) => withKey(set, key, checked));
-
-    const request$ = checked
-      ? this.spotifyService.addTrackToPlaylist(playlistId, trackId)
-      : this.spotifyService.removeTrackFromPlaylist(playlistId, trackId);
-
-    // Pas de takeUntilDestroyed : la modification ne doit pas être annulée en route.
-    request$.pipe(finalize(() => this.pending.update((set) => withKey(set, key, false)))).subscribe({
-      error: (error) => {
-        console.error('Erreur lors de la modification de la playlist', error);
-        this.membership.update((set) => withKey(set, key, !checked));
-        this.updateError.set("La modification de la playlist n'a pas été enregistrée.");
-      },
-    });
-  }
-
-  private setPlaylistStatus(playlistId: string, status: LoadStatus): void {
-    this.playlistStatus.update((current) => new Map(current).set(playlistId, status));
+  toggleTrack(playlistId: string, track: TrackRef, checked: boolean): void {
+    this.contents.toggle(playlistId, track, checked);
   }
 }
 
 function centerOf(element: Element): number {
   const { left, width } = element.getBoundingClientRect();
   return left + width / 2;
-}
-
-function toKey(playlistId: string, trackId: string): string {
-  return `${playlistId}|${trackId}`;
-}
-
-function withKey(set: ReadonlySet<string>, key: string, present: boolean): Set<string> {
-  const copy = new Set(set);
-  if (present) copy.add(key);
-  else copy.delete(key);
-  return copy;
-}
-
-function toTrack(item: SpotifySavedTrack | null): Track {
-  const track = item?.track;
-  return {
-    id: track?.id ?? '',
-    name: track?.name || 'Titre indisponible',
-    artist: track?.artists?.map((artist) => artist.name).join(', ') || 'Artiste inconnu',
-    albumImage: pickImage(track?.album?.images),
-    songUrl: track?.id
-      ? track.external_urls?.spotify ?? `https://open.spotify.com/track/${track.id}`
-      : '',
-  };
 }

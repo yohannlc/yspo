@@ -2,6 +2,8 @@
 
 Application Angular pour ranger ses titres likés Spotify dans ses playlists : chaque titre est une ligne, chaque playlist active une colonne, et une case à cocher ajoute ou retire le titre.
 
+Le bouton ⚙ permet de choisir une autre présentation, « Titre par titre » : une liste de titres (likés ou d'une playlist), et à côté toutes les playlists avec un interrupteur pour le titre sélectionné ou en cours de lecture. Les flèches haut et bas passent d'un titre à l'autre. Un lecteur pilote l'appareil Spotify actif.
+
 ## Développement
 
 ```bash
@@ -28,9 +30,17 @@ En production, l'hébergeur doit servir `index.html` pour `/callback`.
 | `spotify.interceptor.ts` | Ajoute le token aux appels API, gère les erreurs 401 et 429 |
 | `spotify.service.ts` | Appels à l'API Spotify |
 | `spotify.models.ts` | Types de l'API et de l'application |
+| `playlist-content.service.ts` | Contenu des playlists : lecture, ajout et retrait de titres |
+| `playlist-list.ts` | Chargement, ordre, groupes et recherche des playlists |
+| `playback.service.ts` | Suivi et commandes de la lecture en cours |
+| `layout.service.ts`, `settings/` | Choix de la présentation |
 | `welcome/` | Écran de connexion |
 | `primeng-playlist/` | Recherche, sélection, ordre et groupes de playlists |
 | `primeng-music/` | Tableau des titres likés |
+| `focus-view/` | Présentation « Titre par titre » ; réutilise `primeng-playlist/` pour organiser les playlists |
+| `player/` | Lecteur |
+| `source-picker/` | Choix de la liste de titres affichée |
+| `playlist-menu/` | Menu de playlists avec recherche, commun au choix de la liste et aux groupes |
 
 ## Limites
 
@@ -38,4 +48,6 @@ En production, l'hébergeur doit servir `index.html` pour `/callback`.
 - La sélection, l'ordre et les groupes sont enregistrés dans le navigateur, pas dans Spotify.
 - Environ 200 playlists chargées au maximum. Les titres likés sont chargés au fil du défilement, sans limite.
 - Le bouton de lecture lance le titre sur l'appareil où Spotify est déjà en cours de lecture (compte Premium requis). Sinon, il ouvre le titre dans Spotify.
+- L'API Spotify ne sait pas chercher dans une liste de titres : la première recherche charge toute la liste.
+- L'API Spotify n'envoie pas de notifications : la lecture en cours est relue toutes les 5 secondes, et les playlists à l'ouverture d'une présentation.
 - Seules les playlists appartenant à l'utilisateur sont affichées.

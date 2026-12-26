@@ -1,0 +1,266 @@
+<section class="panel tracks" aria-label="Titres">
+  <header>
+    <div class="heading">
+      <app-source-picker [playlists]="orderedPlaylists()" [source]="source()" (sourceChange)="changeSource($event)">
+        @if (isSearching() && tracks().length) {
+          {{ shownTracks().length }} {{ shownTracks().length > 1 ? 'résultats' : 'résultat' }}
+          @if (loadedCount() < tracks().length && !hasError()) {
+            <span title="Recherche dans toute la liste">· {{ (100 * loadedCount() / tracks().length).toFixed(0) }} %</span>
+          }
+        } @else if (tracks().length) {
+          {{ tracks().length }} {{ tracks().length > 1 ? 'titres' : 'titre' }}
+        } @else if (isLoaded()) {
+          Aucun titre.
+        } @else if (!hasError()) {
+          Chargement…
+        }
+      </app-source-picker>
+      <div class="tools">
+        <input
+          #trackSearchInput
+          type="search"
+          placeholder="Titre ou artiste"
+          aria-label="Rechercher un titre ou un artiste"
+          [value]="trackSearch()"
+          (input)="searchTracks(trackSearchInput.value)"
+        />
+      </div>
+      <app-settings></app-settings>
+    </div>
+  </header>
+
+  <cdk-virtual-scroll-viewport class="list" [itemSize]="rowHeight">
+    <div
+      *cdkVirtualFor="let track of shownTracks(); let index = index"
+      class="row"
+      [style.height.px]="rowHeight"
+      [class.selected]="isSameTrack(track, target())"
+      [class.playing]="isSameTrack(track, playback.track())"
+    >
+      @if (track) {
+        <a
+          class="cover"
+          [attr.href]="track.songUrl || null"
+          target="_blank"
+          rel="noopener"
+          title="Lire"
+          [attr.aria-label]="'Lire ' + track.name"
+          (click)="play($event, track, index)"
+        >
+          @if (track.albumImage) {
+            <img [src]="track.albumImage" alt="" width="48" height="48" />
+          }
+          @if (track.songUrl) {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          }
+        </a>
+        <button
+          type="button"
+          class="infos"
+          [disabled]="!track.id"
+          [attr.aria-pressed]="isSameTrack(track, target())"
+          (click)="select(track, index)"
+          (dblclick)="play($event, track, index)"
+        >
+          <span class="name">{{ track.name }}</span>
+          <span class="muted">{{ track.artist }}</span>
+        </button>
+      } @else {
+        <span class="cover"></span>
+        <span class="placeholder"></span>
+      }
+    </div>
+  </cdk-virtual-scroll-viewport>
+
+  @if (hasError()) {
+    <p class="banner" role="alert">
+      Impossible de charger les titres.
+      <button type="button" (click)="loadVisibleTracks()">Réessayer</button>
+    </p>
+  } @else if (popupBlocked()) {
+    <p class="banner" role="alert">
+      Le navigateur a bloqué l'ouverture de Spotify. Autorise les fenêtres pour ce site.
+      <button type="button" (click)="popupBlocked.set(false)">Fermer</button>
+    </p>
+  }
+</section>
+
+<section
+  class="panel playlists"
+  [class.editing]="isEditing()"
+  [attr.aria-labelledby]="isEditing() ? 'playlists-title' : 'target-title'"
+>
+  @if (isEditing()) {
+    <app-primeng-playlist [playlistsToEdit]="playlists()" (editingDone)="stopEditing()" />
+  } @else {
+    <header>
+      @if (target(); as track) {
+        <div class="target">
+          <span class="cover">
+            @if (track.albumImage) {
+              <img [src]="track.albumImage" alt="" width="48" height="48" />
+            }
+          </span>
+          <div class="infos">
+            <span class="muted">
+              {{ isTargetPlaying() ? (playback.isPlaying() ? 'En cours de lecture' : 'En pause') : 'Titre sélectionné' }}
+            </span>
+            <h2 id="target-title" class="name" [title]="track.name">{{ track.name }}</h2>
+            <span class="muted">{{ track.artist }}</span>
+          </div>
+          @if (selected() && playback.track()) {
+            <button type="button" class="follow" title="Afficher toujours le titre en cours" (click)="selected.set(null)">
+              Suivre la lecture
+            </button>
+          }
+        </div>
+      } @else {
+        <!-- Même forme qu'avec un titre : rien ne bouge quand on en choisit un -->
+        <div class="target">
+          <span class="cover no-track" aria-hidden="true">♪</span>
+          <div class="infos">
+            <span class="muted">Aucun titre sélectionné</span>
+            <h2 id="target-title">Choisis un titre</h2>
+            <span class="muted">ou lance une lecture dans Spotify</span>
+          </div>
+        </div>
+      }
+      <div class="tools">
+        <input
+          #searchInput
+          type="search"
+          placeholder="Rechercher une playlist"
+          aria-label="Rechercher une playlist"
+          [value]="search()"
+          (input)="search.set(searchInput.value)"
+        />
+        <span class="muted count">
+          @if (remaining()) {
+            <span title="Lecture des playlists">Lecture… {{ playlists().length - remaining() }}/{{ playlists().length }}</span>
+          } @else if (target()) {
+            Dans {{ containing() }} {{ containing() > 1 ? 'playlists' : 'playlist' }}
+          } @else if (playlists().length) {
+            {{ playlists().length }} {{ playlists().length > 1 ? 'playlists' : 'playlist' }}
+          }
+        </span>
+        <button
+          type="button"
+          class="edit"
+          title="Organiser les playlists et les groupes"
+          aria-label="Organiser les playlists et les groupes"
+          [disabled]="arePlaylistsLoading() || !playlists().length"
+          (click)="isEditing.set(true)"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M11 2.5 13.5 5 5.5 13 2.5 13.5 3 10.5Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="list">
+      @for (entry of visibleEntries(); track entry.key) {
+        @if (entry.group; as group) {
+          <!-- Une recherche déplie les groupes, pour montrer ses résultats -->
+          @let isExpanded = !group.collapsed || !!search();
+          <div class="group-header">
+            <h3>
+              <button
+                type="button"
+                class="group-title"
+                [attr.aria-expanded]="isExpanded"
+                [disabled]="!!search()"
+                (click)="toggleCollapsed(group.name)"
+              >
+                <span class="chevron" aria-hidden="true">›</span>
+                <span class="name">{{ group.name }}</span> ({{ entry.playlists.length }})
+              </button>
+            </h3>
+            <!-- Pendant une recherche, une partie du groupe est masquée : « tout » serait ambigu -->
+            @if (target()?.id && !search()) {
+              @let isEverywhere = isInAll(entry.playlists);
+              <label
+                class="group-switch"
+                [title]="isEverywhere ? 'Retirer le titre de toutes les playlists du groupe' : 'Ajouter le titre à toutes les playlists du groupe'"
+              >
+                Tout
+                <input
+                  #groupToggle
+                  type="checkbox"
+                  class="visually-hidden"
+                  [attr.aria-label]="'Titre dans toutes les playlists du groupe ' + group.name"
+                  [checked]="isEverywhere"
+                  [indeterminate]="!isEverywhere && isInSome(entry.playlists)"
+                  [disabled]="!canToggleAll(entry.playlists)"
+                  (change)="toggleAll(entry.playlists, groupToggle.checked)"
+                />
+                <span class="switch"></span>
+              </label>
+            }
+          </div>
+          <div class="group-content" [class.collapsed]="!isExpanded">
+            <div>
+              @for (playlist of entry.playlists; track playlist.id) {
+                <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: playlist, inGroup: true }" />
+              }
+            </div>
+          </div>
+        } @else {
+          @for (playlist of entry.playlists; track playlist.id) {
+            <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: playlist, inGroup: false }" />
+          }
+        }
+      } @empty {
+        <p class="empty muted">
+          @if (playlistsFailed()) {
+            Impossible de charger les playlists.
+            <button type="button" (click)="loadPlaylists()">Réessayer</button>
+          } @else if (arePlaylistsLoading()) {
+            Chargement…
+          } @else {
+            Aucune playlist.
+          }
+        </p>
+      }
+    </div>
+  }
+
+  @if (contents.updateError(); as error) {
+    <p class="banner" role="alert">
+      {{ error }}
+      <button type="button" (click)="contents.updateError.set(null)">Fermer</button>
+    </p>
+  }
+</section>
+
+@if (isPlayerVisible()) {
+  <app-player @player class="panel"></app-player>
+}
+
+<ng-template #row let-playlist let-inGroup="inGroup">
+  @let status = contents.status().get(playlist.id);
+  <label class="playlist" [class.in-group]="inGroup">
+    <span class="playlist-image">
+      @if (playlist.image) {
+        <img [src]="playlist.image" alt="" width="40" height="40" loading="lazy" />
+      }
+    </span>
+    <span class="name" [title]="playlist.name">{{ playlist.name }}</span>
+    @if (status === 'error') {
+      <button type="button" [attr.aria-label]="'Recharger la playlist ' + playlist.name" (click)="contents.reload(playlist.id)">
+        Réessayer
+      </button>
+    } @else {
+      <input
+        #toggle
+        type="checkbox"
+        role="switch"
+        class="visually-hidden"
+        [checked]="contents.has(playlist.id, target())"
+        [disabled]="contents.isLocked(playlist.id, target())"
+        (change)="contents.toggle(playlist.id, target()!, toggle.checked)"
+      />
+      <span class="switch" [class.loading]="status === 'loading'"></span>
+    }
+  </label>
+</ng-template>

@@ -29,7 +29,7 @@ describe('PrimengMusicComponent', () => {
       'getUserLikedTracks',
       'getPlaylistItems',
       'addTrackToPlaylist',
-      'removeTrackFromPlaylist',
+      'removeTracksFromPlaylist',
       'playOnActiveDevice',
     ]);
     api.getUserLikedTracks.and.callFake((page) => of(liked(page)));
@@ -98,7 +98,7 @@ describe('PrimengMusicComponent', () => {
       component.ngOnInit();
       component.selectedPlaylists = [playlist];
       expect(component.likedTracks()[0]?.name).toBe('Fichier local');
-      expect(component.isDisabled('p', '')).toBeTrue();
+      expect(component.isDisabled('p', { id: '' })).toBeTrue();
     });
   });
 
@@ -156,13 +156,13 @@ describe('PrimengMusicComponent', () => {
       const page2 = new Subject<SpotifyPage<SpotifyPlaylistItem>>();
       api.getPlaylistItems.and.callFake((_, url) => (url ? page2 : of(content(['t0', null], 'page2'))));
       component.selectedPlaylists = [playlist];
-      expect(component.isSelected('p', 't0')).toBeTrue();
-      expect(component.isDisabled('p', 't1')).toBeTrue();
+      expect(component.isSelected('p', { id: 't0' })).toBeTrue();
+      expect(component.isDisabled('p', { id: 't1' })).toBeTrue();
 
       page2.next(content(['t1']));
       page2.complete();
-      expect(component.isSelected('p', 't1')).toBeTrue();
-      expect(component.isDisabled('p', 't1')).toBeFalse();
+      expect(component.isSelected('p', { id: 't1' })).toBeTrue();
+      expect(component.isDisabled('p', { id: 't1' })).toBeFalse();
     });
 
     it('ne recharge pas une playlist déjà connue', () => {
@@ -176,26 +176,26 @@ describe('PrimengMusicComponent', () => {
       api.getPlaylistItems.and.returnValue(throwError(() => new Error('réseau')));
       component.selectedPlaylists = [playlist];
       expect(component.playlistStatus().get('p')).toBe('error');
-      expect(component.isDisabled('p', 't0')).toBeTrue();
+      expect(component.isDisabled('p', { id: 't0' })).toBeTrue();
     });
 
     it('bloque une case pendant l’envoi puis la libère', () => {
       const response = new Subject<unknown>();
       api.addTrackToPlaylist.and.returnValue(response);
       component.selectedPlaylists = [playlist];
-      component.toggleTrack('p', 't1', true);
-      component.toggleTrack('p', 't1', false);
-      expect(component.isSelected('p', 't1')).toBeTrue();
-      expect(api.removeTrackFromPlaylist).not.toHaveBeenCalled();
+      component.toggleTrack('p', { id: 't1' }, true);
+      component.toggleTrack('p', { id: 't1' }, false);
+      expect(component.isSelected('p', { id: 't1' })).toBeTrue();
+      expect(api.removeTracksFromPlaylist).not.toHaveBeenCalled();
       response.complete();
-      expect(component.isDisabled('p', 't1')).toBeFalse();
+      expect(component.isDisabled('p', { id: 't1' })).toBeFalse();
     });
 
     it('annule la modification si Spotify la refuse', () => {
-      api.removeTrackFromPlaylist.and.returnValue(throwError(() => new Error('403')));
+      api.removeTracksFromPlaylist.and.returnValue(throwError(() => new Error('403')));
       component.selectedPlaylists = [playlist];
-      component.toggleTrack('p', 't0', false);
-      expect(component.isSelected('p', 't0')).toBeTrue();
+      component.toggleTrack('p', { id: 't0' }, false);
+      expect(component.isSelected('p', { id: 't0' })).toBeTrue();
       expect(component.updateError()).toBeTruthy();
     });
   });

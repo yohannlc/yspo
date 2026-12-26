@@ -1,0 +1,31 @@
+<button
+  #trigger
+  type="button"
+  class="trigger"
+  popovertarget="source-menu"
+  aria-haspopup="listbox"
+  [attr.aria-expanded]="menu.isOpen()"
+  [attr.aria-label]="'Titres affichés : ' + current().name"
+  aria-describedby="source-detail"
+  [title]="current().name"
+>
+  <app-cover [image]="current().image" [isLiked]="!current().id" />
+  <span class="labels">
+    <span class="heading">
+      <span class="name">{{ current().name }}</span>
+      <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 5.5 5 5 5-5" /></svg>
+    </span>
+    <!-- Précision sur la liste affichée, fournie par le parent -->
+    <span class="detail" id="source-detail"><ng-content /></span>
+  </span>
+</button>
+
+<app-playlist-menu
+  #menu
+  menuId="source-menu"
+  label="Titres à afficher"
+  [anchor]="trigger"
+  [options]="sources()"
+  [selected]="source()"
+  (chosen)="choose($event)"
+/>

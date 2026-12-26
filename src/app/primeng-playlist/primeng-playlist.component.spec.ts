@@ -361,4 +361,58 @@ describe('PrimengPlaylistComponent', () => {
       expect(Object.keys(groupIds())).toEqual(['A']);
     });
   });
+
+  it('ajoute des playlists à un groupe depuis son menu', () => {
+    localStorage.setItem('playlistGroups', '[{"name":"G","ids":["a"]},{"name":"H","ids":["c"]}]');
+    api.getUserPlaylists.and.returnValue(of(page(['a', 'b', 'c', 'd'].map((id) => playlist(id)))));
+    create();
+    const element: HTMLElement = fixture.nativeElement;
+    const options = () => Array.from(element.querySelectorAll<HTMLElement>('.option'));
+    const names = () => options().map((option) => option.querySelector('.name')!.textContent);
+    const group = (name: string) => component.groups().find((other) => other.name === name)!.ids;
+
+    // Dans une fenêtre étroite, la liste est repliée et ne peut pas recevoir le focus.
+    component.isOpen.set(true);
+    fixture.detectChanges();
+    element.querySelector<HTMLElement>('[aria-label="Ajouter des playlists au groupe G"]')!.click();
+    fixture.detectChanges();
+    // Celles d'un autre groupe viennent en dernier.
+    expect(names()).toEqual(['b', 'd', 'c']);
+    expect(options()[2].textContent).toContain('« H »');
+
+    options()[1].click();
+    fixture.detectChanges();
+    expect(group('G')).toEqual(['a', 'd']);
+
+    // Le menu reste ouvert, avec le focus dans la recherche, pour continuer.
+    const menu = element.querySelector('.menu:popover-open')!;
+    expect(document.activeElement).toBe(menu.querySelector('input'));
+    expect(names()).toEqual(['b', 'c']);
+    options()[1].click();
+    expect(group('G')).toEqual(['a', 'd', 'c']);
+    expect(group('H')).toEqual([]);
+  });
+
+  it('demande confirmation avant de supprimer un groupe', () => {
+    localStorage.setItem('playlistGroups', '[{"name":"G","ids":["a"]}]');
+    create();
+    component.isOpen.set(true);
+    const element: HTMLElement = fixture.nativeElement;
+    const click = (selector: string) => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    const trash = '[aria-label="Supprimer le groupe G"]';
+
+    click(trash);
+    expect(component.groups().length).toBe(1);
+    click('.confirmation .plain');
+    expect(component.groupToDelete()).toBeNull();
+    expect(component.groups().length).toBe(1);
+
+    click(trash);
+    click('.confirmation .delete');
+    expect(component.groups()).toEqual([]);
+    expect(ids()).toEqual(['a', 'b']);
+  });
 });

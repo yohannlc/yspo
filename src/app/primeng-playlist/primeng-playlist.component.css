@@ -33,6 +33,14 @@ h2 {
   display: none;
 }
 
+.done {
+  font-size: 0.875rem;
+}
+
+.editing .playlist {
+  cursor: default;
+}
+
 /* Bouton sans fond */
 .plain {
   padding: 0;
@@ -199,6 +207,11 @@ input[type='text'] {
   display: block;
 }
 
+/* Au premier plan une fois ouvert : il ne doit pas compter dans l'espacement des boutons */
+.add-menu {
+  position: absolute;
+}
+
 .section-name {
   display: flex;
   flex: 1;
@@ -224,6 +237,27 @@ input[type='text'] {
   padding: 0.25rem 0.75rem 0.6rem;
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+/* Demande avant de supprimer un groupe */
+.confirmation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem 0.9rem;
+  padding: 0.25rem 0.75rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.confirmation p {
+  flex: 1 1 10rem;
+}
+
+.delete {
+  padding: 0.25rem 0.8rem;
+  background-color: #d9534f;
+  color: #fff;
 }
 
 /* Section survolée pendant un glissement */
@@ -427,6 +461,14 @@ input[type='text'] {
 
   .open .body {
     clip-path: inset(0 round 0 0 var(--radius) var(--radius));
+    visibility: visible;
+  }
+
+  /* Pour organiser les playlists, la liste est toujours déroulée, à sa place */
+  .editing .body {
+    position: static;
+    padding-top: 0;
+    clip-path: none;
     visibility: visible;
   }
 

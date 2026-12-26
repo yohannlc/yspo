@@ -1,0 +1,53 @@
+<!-- Au premier plan, pour ne pas être coupé par le panneau -->
+<div
+  #menu
+  class="menu"
+  popover
+  [id]="menuId()"
+  (beforetoggle)="prepare($event)"
+  (toggle)="revealActive()"
+  (keydown)="onKeydown($event)"
+>
+  <input
+    #searchInput
+    type="search"
+    role="combobox"
+    autofocus
+    aria-expanded="true"
+    aria-label="Rechercher une playlist"
+    placeholder="Rechercher une playlist"
+    [attr.aria-controls]="menuId() + '-options'"
+    [attr.aria-activedescendant]="shownOptions().length ? menuId() + '-option-' + active() : null"
+    (input)="setSearch(searchInput.value)"
+  />
+  <div class="options" role="listbox" [id]="menuId() + '-options'" [attr.aria-label]="label()">
+    @if (isOpen()) {
+      @for (option of shownOptions(); track option.id; let index = $index) {
+        <button
+          type="button"
+          role="option"
+          tabindex="-1"
+          class="option"
+          [id]="menuId() + '-option-' + index"
+          [class.active]="index === active()"
+          [attr.aria-selected]="option.id === selected()"
+          (mousemove)="active.set(index)"
+          (click)="choose(option.id)"
+        >
+          <app-cover [image]="option.image" [isLiked]="!option.id" />
+          <span class="labels">
+            <span class="name">{{ option.name }}</span>
+            @if (option.detail) {
+              <span class="detail">{{ option.detail }}</span>
+            }
+          </span>
+          @if (option.id === selected()) {
+            <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="m2.5 8.5 3.5 3.5 7.5-8" /></svg>
+          }
+        </button>
+      } @empty {
+        <p>Aucune playlist trouvée.</p>
+      }
+    }
+  </div>
+</div>

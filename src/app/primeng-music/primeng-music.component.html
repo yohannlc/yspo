@@ -1,5 +1,6 @@
 <section class="panel" aria-labelledby="tracks-title">
   <header>
+    <app-settings></app-settings>
     <h1 id="tracks-title">Titres likés</h1>
     <p class="subtitle">
       @if (likedTracks().length) {
@@ -92,9 +93,9 @@
                     type="checkbox"
                     class="visually-hidden"
                     [attr.aria-label]="track.name + ' dans ' + playlist.name"
-                    [checked]="isSelected(playlist.id, track.id)"
-                    [disabled]="isDisabled(playlist.id, track.id)"
-                    (change)="toggleTrack(playlist.id, track.id, checkbox.checked)"
+                    [checked]="isSelected(playlist.id, track)"
+                    [disabled]="isDisabled(playlist.id, track)"
+                    (change)="toggleTrack(playlist.id, track, checkbox.checked)"
                   />
                   <span class="checkmark"></span>
                 </label>
