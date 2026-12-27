@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { PlaybackService } from '../playback.service';
 import { SpotifyPlaybackState, Track } from '../spotify.models';
 import { SpotifyService } from '../spotify.service';
@@ -199,6 +199,44 @@ describe('FocusViewComponent', () => {
     expect(toggle().disabled).toBeTrue();
   });
 
+  it('retire aussi de la liste affichée un titre enlevé de cette playlist', () => {
+    const items = ['t1', 't2', 't3'].map((id) => ({ item: { id, name: id } }));
+    api.getPlaylistTracks.and.returnValue(of({ items, next: null, total: 3 }));
+    api.getPlaylistItems.and.returnValue(of({ items, next: null, total: 3 }));
+    api.addTrackToPlaylist.and.returnValue(of({}));
+    const answer = new Subject<unknown>();
+    api.removeTracksFromPlaylist.and.returnValue(answer);
+    component.contents.reload('a');
+    component.contents.reload('b');
+    component.changeSource('a');
+    const shown = () => component.shownTracks().map((t) => t?.id);
+    const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    component.select(component.tracks()[1]!, 1);
+    fixture.detectChanges();
+
+    // Retiré d'une autre playlist, il reste dans la liste. « b » est en tête, dans un groupe.
+    switches()[0].click();
+    expect(shown()).toEqual(['t1', 't2', 't3']);
+    switches()[1].click();
+    fixture.detectChanges();
+    expect(shown()).toEqual(['t1', 't3']);
+    expect(element.querySelector('app-source-picker .detail')!.textContent!.trim()).toBe('2 titres');
+    // Il reste visé, pour pouvoir le remettre ; les flèches repartent de sa place.
+    expect(component.target()?.id).toBe('t2');
+    press('ArrowDown');
+    expect(component.selected()?.id).toBe('t3');
+
+    // Spotify refuse : le titre revient.
+    answer.error(new Error('403'));
+    expect(shown()).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('charge une playlist en entier, pour qu’un retrait ne décale pas la suite', () => {
+    api.getPlaylistTracks.and.returnValue(of({ items: [], next: null, total: 120 }));
+    component.changeSource('a');
+    expect(api.getPlaylistTracks.calls.allArgs()).toEqual([['a', 0], ['a', 1], ['a', 2]]);
+  });
+
   it('replie et déplie un groupe hors édition, et s’en souvient', () => {
     const title = element.querySelector<HTMLButtonElement>('.group-title')!;
     const content = element.querySelector('.group-content')!;
@@ -214,6 +252,9 @@ describe('FocusViewComponent', () => {
     component.search.set('b');
     fixture.detectChanges();
     expect(element.querySelector('.group-content')!.classList).not.toContain('collapsed');
+    // Le nom du groupe donne aussi ses playlists.
+    component.search.set('soiree');
+    expect(component.visibleEntries().map(({ playlists }) => playlists.map(({ id }) => id))).toEqual([['b']]);
     component.search.set('');
     fixture.detectChanges();
 
@@ -274,6 +315,51 @@ describe('FocusViewComponent', () => {
     element.querySelector<HTMLElement>('app-source-picker .trigger')!.click();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(component.selected()).toBeNull();
+  });
+
+  it('lance avec Entrée le titre choisi avec les flèches, et seulement juste après', () => {
+    playback.playTracks.and.returnValue(EMPTY);
+    playing.set(track('t1'));
+    fixture.detectChanges();
+    const button = element.querySelector('.edit')!;
+    const press = (key: string, repeat = false) => {
+      const event = new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true });
+      button.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // Sans flèche juste avant, Entrée active le bouton qui a le focus.
+    expect(press('Enter')).toBeFalse();
+
+    press('ArrowDown');
+    expect(press('Enter')).toBeTrue();
+    expect(press('Enter', true)).toBeTrue();
+    expect(playback.playTracks).toHaveBeenCalledTimes(1);
+    expect(playback.playTracks.calls.mostRecent().args[0].map((t: Track) => t.id)).toEqual(['t2']);
+
+    press('ArrowUp');
+    press('Tab');
+    expect(press('Enter')).toBeFalse();
+    press('ArrowDown');
+    const pointerdown = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+    button.dispatchEvent(pointerdown);
+    // Annulé, il empêcherait de glisser les playlists.
+    expect(pointerdown.defaultPrevented).toBeFalse();
+    expect(press('Enter')).toBeFalse();
+    expect(playback.playTracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('reprend le suivi quand on revient sur le titre en cours', () => {
+    playing.set(track('t1'));
+    component.select(track('t2'), 1);
+    fixture.detectChanges();
+    expect(element.querySelector('.follow')).not.toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    fixture.detectChanges();
+    expect(component.target()?.id).toBe('t1');
+    expect(element.querySelector('.follow')).toBeNull();
+    playing.set(track('t3'));
+    expect(component.target()?.id).toBe('t3');
   });
 
   it('part du titre en cours de lecture', () => {

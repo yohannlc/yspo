@@ -2,7 +2,7 @@
 
 Application Angular pour ranger ses titres likés Spotify dans ses playlists : chaque titre est une ligne, chaque playlist active une colonne, et une case à cocher ajoute ou retire le titre.
 
-Le bouton ⚙ permet de choisir une autre présentation, « Titre par titre » : une liste de titres (likés ou d'une playlist), et à côté toutes les playlists avec un interrupteur pour le titre sélectionné ou en cours de lecture. Les flèches haut et bas passent d'un titre à l'autre. Un lecteur pilote l'appareil Spotify actif.
+Le bouton ⚙ permet de choisir une autre présentation, « Titre par titre » : une liste de titres (likés ou d'une playlist), et à côté toutes les playlists avec un interrupteur pour le titre sélectionné ou en cours de lecture. Les flèches haut et bas passent d'un titre à l'autre, et Entrée lance celui choisi. Un lecteur pilote l'appareil Spotify actif.
 
 ## Développement
 
@@ -48,6 +48,6 @@ En production, l'hébergeur doit servir `index.html` pour `/callback`.
 - La sélection, l'ordre et les groupes sont enregistrés dans le navigateur, pas dans Spotify.
 - Environ 200 playlists chargées au maximum. Les titres likés sont chargés au fil du défilement, sans limite.
 - Le bouton de lecture lance le titre sur l'appareil où Spotify est déjà en cours de lecture (compte Premium requis). Sinon, il ouvre le titre dans Spotify.
-- L'API Spotify ne sait pas chercher dans une liste de titres : la première recherche charge toute la liste.
+- L'API Spotify ne sait pas chercher dans une liste de titres : la première recherche charge toute la liste. Une playlist est chargée en entier dès son ouverture.
 - L'API Spotify n'envoie pas de notifications : la lecture en cours est relue toutes les 5 secondes, et les playlists à l'ouverture d'une présentation.
 - Seules les playlists appartenant à l'utilisateur sont affichées.

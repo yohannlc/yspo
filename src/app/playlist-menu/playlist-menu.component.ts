@@ -9,6 +9,8 @@ export interface MenuOption {
   image: string;
   /** Précision affichée sous le nom. */
   detail?: string;
+  /** Groupe de la playlist, qu'on peut aussi chercher. */
+  group?: string;
 }
 
 const MENU_WIDTH_PX = 352;
@@ -48,8 +50,18 @@ export class PlaylistMenuComponent {
 
   readonly shownOptions = computed(() => {
     const search = normalize(this.search());
-    return this.options().filter(({ name }) => normalize(name).includes(search));
+    const matches = (name = '') => normalize(name).includes(search);
+    const options = this.options();
+    if (!search) return options;
+    // Les playlists trouvées par leur nom d'abord, puis celles trouvées par leur groupe.
+    return [
+      ...options.filter(({ name }) => matches(name)),
+      ...options.filter(({ name, group }) => !matches(name) && matches(group)),
+    ];
   });
+  readonly searchLabel = computed(() =>
+    this.options().some(({ group }) => group) ? 'Rechercher une playlist ou un groupe' : 'Rechercher une playlist'
+  );
 
   private readonly menu = viewChild.required<ElementRef<HTMLElement>>('menu');
   private readonly searchInput = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');

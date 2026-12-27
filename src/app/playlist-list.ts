@@ -52,14 +52,19 @@ export function toEntries(playlists: Playlist[], groups: PlaylistGroup[], order:
   ].sort((a, b) => rankOf(a) - rankOf(b));
 }
 
-/** Éléments contenant une playlist dont le nom correspond à la recherche. */
+/**
+ * Éléments contenant une playlist dont le nom correspond à la recherche. Si c'est le nom d'un
+ * groupe qui correspond, toutes ses playlists sont gardées.
+ */
 export function searchEntries(entries: Entry[], search: string): Entry[] {
   if (!search) return entries;
+  const matches = (name: string) => normalize(name).includes(normalize(search));
   return entries
-    .map((entry) => ({
-      ...entry,
-      playlists: entry.playlists.filter(({ name }) => normalize(name).includes(normalize(search))),
-    }))
+    .map((entry) =>
+      entry.group && matches(entry.group.name)
+        ? entry
+        : { ...entry, playlists: entry.playlists.filter(({ name }) => matches(name)) }
+    )
     .filter(({ playlists }) => playlists.length);
 }
 

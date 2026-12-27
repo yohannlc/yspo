@@ -68,7 +68,8 @@ const playerAnimation = trigger('player', [
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [playerAnimation],
   host: {
-    '(document:keydown)': 'moveWithArrows($event)',
+    '(document:keydown)': 'onKeydown($event)',
+    '(document:pointerdown)': 'onPointerdown()',
     '[@.disabled]': 'reducedMotion',
   },
 })
@@ -93,6 +94,15 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   readonly source = signal('');
   /** Une entrée par titre, null tant que sa page n'est pas chargée. */
   readonly tracks = signal<(Track | null)[]>([]);
+  /** Titres retirés ici de la playlist affichée. */
+  private readonly removed = signal<Track[]>([]);
+  /**
+   * Titres sans ceux retirés. Un titre revient à sa place si Spotify refuse le retrait, ou si
+   * on le remet dans la playlist.
+   */
+  readonly listedTracks = computed(() =>
+    this.removed().length ? this.tracks().filter((track) => !this.isRemoved(track)) : this.tracks()
+  );
   readonly isLoaded = signal(false);
   readonly hasError = signal(false);
   readonly popupBlocked = signal(false);
@@ -101,9 +111,9 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   readonly isSearching = computed(() => !!this.trackSearch().trim());
   /** Titres affichés : tous, ou ceux dont le titre et l'artiste contiennent chaque mot cherché. */
   readonly shownTracks = computed(() => {
-    if (!this.isSearching()) return this.tracks();
+    if (!this.isSearching()) return this.listedTracks();
     const words = normalize(this.trackSearch()).split(/\s+/);
-    return this.tracks().filter((track) => {
+    return this.listedTracks().filter((track) => {
       const text = track && normalize(`${track.name} ${track.artist}`);
       return !!text && words.every((word) => text.includes(word));
     });
@@ -143,9 +153,6 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   readonly visibleEntries = computed(() =>
     searchEntries(this.entries(), this.search()).filter(({ playlists }) => playlists.length)
   );
-  readonly orderedPlaylists = computed(() => [
-    ...new Set(this.entries().flatMap(({ playlists }) => playlists)),
-  ]);
 
   /** Playlists dont le contenu n'est pas encore connu. */
   readonly remaining = computed(() => {
@@ -193,6 +200,7 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     this.sourceChanged.next();
     this.source.set(source);
     this.tracks.set([]);
+    this.removed.set([]);
     this.isLoaded.set(false);
     this.hasError.set(false);
     this.requestedPages.clear();
@@ -205,7 +213,7 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   /** Charge les pages affichées à l'écran qui ne l'ont pas encore été. */
   loadVisibleTracks(): void {
     this.hasError.set(false);
-    if (this.isSearching() && this.tracks().length) return this.loadAllTracks();
+    if (this.needsAllTracks() && this.tracks().length) return this.loadAllTracks();
     const { start, end } = this.viewport().getRenderedRange();
     const lastPage = Math.floor(Math.max(start, end - 1) / TRACKS_PAGE_SIZE);
     for (let page = Math.floor(start / TRACKS_PAGE_SIZE); page <= lastPage; page++) this.loadPage(page);
@@ -219,6 +227,14 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     this.trackSearch.set(search);
     this.viewport().scrollToOffset(0);
     if (this.isSearching()) this.loadAllTracks();
+  }
+
+  /**
+   * Une playlist est aussi chargée en entier : en retirer un titre décale les suivants chez
+   * Spotify, et une page demandée après coup en sauterait un.
+   */
+  private needsAllTracks(): boolean {
+    return this.isSearching() || !!this.source();
   }
 
   private loadAllTracks(): void {
@@ -255,7 +271,7 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
           items.slice(0, tracks.length - offset).forEach((track, i) => (tracks[offset + i] = track));
           return tracks;
         });
-        if (this.isSearching()) this.loadAllTracks();
+        if (this.needsAllTracks()) this.loadAllTracks();
       }),
       catchError((error) => {
         console.error('Erreur lors de la récupération des titres', error);
@@ -283,13 +299,41 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
 
   // --- SÉLECTION ---
 
+  /** Vise ce titre ; revenir sur celui en cours de lecture reprend le suivi. */
   select(track: Track, index: number): void {
-    this.selected.set(track);
+    this.selected.set(isSameTrack(track, this.playback.track()) ? null : track);
     this.selectedIndex = index;
   }
 
+  /** Le titre visé vient d'être choisi avec les flèches : Entrée le lance. */
+  hasJustMoved = false;
+
+  /** Ne renvoie rien : Angular annulerait l'événement sur `false`, ce qui bloque le glisser-déposer. */
+  onPointerdown(): void {
+    this.hasJustMoved = false;
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && this.hasJustMoved) return this.playWithEnter(event);
+    this.hasJustMoved = false;
+    this.moveWithArrows(event);
+  }
+
+  /** Lance le titre visé, même si le focus est resté sur un bouton : celui-ci n'est pas activé. */
+  private playWithEnter(event: KeyboardEvent): void {
+    // Dans un formulaire, comme le nom d'un groupe, Entrée garde son rôle.
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('form'))) return;
+    if (document.querySelector('dialog[open], :popover-open')) return;
+    const index = this.targetIndex();
+    const track = this.shownTracks()[index];
+    if (!track) return;
+    event.preventDefault();
+    // Garder la touche enfoncée ne relance pas le titre en boucle.
+    if (!event.repeat) this.play(event, track, index);
+  }
+
   /** Les flèches haut et bas changent de titre, où que soit le focus dans la page. */
-  moveWithArrows(event: KeyboardEvent): void {
+  private moveWithArrows(event: KeyboardEvent): void {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     // Une flèche déjà utilisée, par exemple pour déplacer une playlist, ne change pas de titre.
     if (!step || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -300,8 +344,11 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     const tracks = this.shownTracks();
     let index = this.targetIndex();
     if (index < 0) {
-      // Le titre visé n'est pas dans la liste : on part du premier affiché.
-      index = Math.ceil(this.viewport().measureScrollOffset('top') / this.rowHeight) - (step > 0 ? 1 : -1);
+      // Le titre visé vient d'être retiré : on part de sa place, prise par le suivant. S'il n'est
+      // pas dans la liste, on part du premier affiché.
+      index = this.isRemoved(this.target())
+        ? this.selectedIndex - (step > 0 ? 1 : 0)
+        : Math.ceil(this.viewport().measureScrollOffset('top') / this.rowHeight) - (step > 0 ? 1 : -1);
     }
     do index += step;
     while (tracks[index]?.id === '');
@@ -314,7 +361,9 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     // Si la page n'est pas encore chargée, le défilement la demande.
     this.scrollTo(index);
     const track = tracks[index];
-    if (track) this.select(track, index);
+    if (!track) return;
+    this.select(track, index);
+    this.hasJustMoved = true;
   }
 
   /** Place du titre visé parmi les titres chargés, ou -1. */
@@ -334,6 +383,24 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     const offset = viewport.measureScrollOffset('top');
     if (offset > top) viewport.scrollToOffset(top);
     else if (offset < lowest) viewport.scrollToOffset(lowest);
+  }
+
+  /** Ajoute ou retire le titre visé. Retiré de la playlist affichée, il quitte aussi la liste. */
+  setPresence(playlistId: string, present: boolean): void {
+    const target = this.target();
+    if (!target) return;
+    if (!present && playlistId === this.source()) {
+      const index = this.targetIndex();
+      if (index >= 0) this.selectedIndex = index;
+      this.removed.update((removed) => [...removed, target]);
+    }
+    this.contents.toggle(playlistId, target, present);
+  }
+
+  private isRemoved(track: Track | null): boolean {
+    return (
+      this.removed().some((other) => isSameTrack(other, track)) && !this.contents.has(this.source(), track)
+    );
   }
 
   /** Le titre visé est-il dans toutes ces playlists ? */
@@ -356,9 +423,8 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   /** Ajoute le titre visé aux playlists où il manque, ou le retire de toutes. */
   toggleAll(playlists: Playlist[], present: boolean): void {
     const target = this.target();
-    if (!target) return;
     for (const { id } of playlists) {
-      if (this.contents.has(id, target) !== present) this.contents.toggle(id, target, present);
+      if (this.contents.has(id, target) !== present) this.setPresence(id, present);
     }
   }
 
@@ -398,7 +464,7 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   // --- LECTURE ---
 
   /** Le lien reste un vrai lien : Ctrl+clic ou clic molette ouvrent Spotify comme d'habitude. */
-  play(event: MouseEvent, track: Track, index: number): void {
+  play(event: MouseEvent | KeyboardEvent, track: Track, index: number): void {
     if (!track.id || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     this.select(track, index);

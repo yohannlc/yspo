@@ -1,14 +1,14 @@
 <section class="panel tracks" aria-label="Titres">
   <header>
     <div class="heading">
-      <app-source-picker [playlists]="orderedPlaylists()" [source]="source()" (sourceChange)="changeSource($event)">
+      <app-source-picker [entries]="entries()" [source]="source()" (sourceChange)="changeSource($event)">
         @if (isSearching() && tracks().length) {
           {{ shownTracks().length }} {{ shownTracks().length > 1 ? 'résultats' : 'résultat' }}
           @if (loadedCount() < tracks().length && !hasError()) {
             <span title="Recherche dans toute la liste">· {{ (100 * loadedCount() / tracks().length).toFixed(0) }} %</span>
           }
-        } @else if (tracks().length) {
-          {{ tracks().length }} {{ tracks().length > 1 ? 'titres' : 'titre' }}
+        } @else if (listedTracks().length) {
+          {{ listedTracks().length }} {{ listedTracks().length > 1 ? 'titres' : 'titre' }}
         } @else if (isLoaded()) {
           Aucun titre.
         } @else if (!hasError()) {
@@ -258,7 +258,7 @@
         class="visually-hidden"
         [checked]="contents.has(playlist.id, target())"
         [disabled]="contents.isLocked(playlist.id, target())"
-        (change)="contents.toggle(playlist.id, target()!, toggle.checked)"
+        (change)="setPresence(playlist.id, toggle.checked)"
       />
       <span class="switch" [class.loading]="status === 'loading'"></span>
     }

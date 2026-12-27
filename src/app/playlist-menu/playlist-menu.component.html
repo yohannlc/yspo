@@ -14,8 +14,8 @@
     role="combobox"
     autofocus
     aria-expanded="true"
-    aria-label="Rechercher une playlist"
-    placeholder="Rechercher une playlist"
+    [attr.aria-label]="searchLabel()"
+    [placeholder]="searchLabel()"
     [attr.aria-controls]="menuId() + '-options'"
     [attr.aria-activedescendant]="shownOptions().length ? menuId() + '-option-' + active() : null"
     (input)="setSearch(searchInput.value)"

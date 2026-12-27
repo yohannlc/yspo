@@ -9,9 +9,9 @@ describe('SourcePickerComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(SourcePickerComponent);
     element = fixture.nativeElement;
-    fixture.componentRef.setInput('playlists', [
-      { id: 'a', name: 'Été', image: 'data:,a' },
-      { id: 'b', name: 'Rock', image: '' },
+    fixture.componentRef.setInput('entries', [
+      { key: 'a', playlists: [{ id: 'a', name: 'Été', image: 'data:,a' }] },
+      { key: 'group:Soirée', group: { name: 'Soirée', ids: ['b'] }, playlists: [{ id: 'b', name: 'Rock', image: '' }] },
     ]);
     chosen = [];
     fixture.componentInstance.sourceChange.subscribe((id) => chosen.push(id));
@@ -50,6 +50,9 @@ describe('SourcePickerComponent', () => {
     expect(names()).toEqual(['Titres likés', 'Été', 'Rock']);
     search('ete');
     expect(names()).toEqual(['Été']);
+    // Le nom d'un groupe donne ses playlists.
+    search('soiree');
+    expect(names()).toEqual(['Rock']);
     search('zzz');
     expect(names()).toEqual([]);
     press('Enter');
