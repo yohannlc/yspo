@@ -293,6 +293,50 @@ app-primeng-playlist {
   min-height: 0;
 }
 
+/* Propositions de l'IA, en tête des playlists */
+.suggestions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 2.75rem;
+  padding: 0.25rem var(--gutter);
+}
+
+/* Le bouton reste à portée quand la liste a défilé */
+.suggestions.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--surface);
+}
+
+.suggestions h3 {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.suggestions .muted {
+  flex: 1;
+}
+
+.suggestions button {
+  flex: none;
+}
+
+.suggestions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Les playlists habituelles reprennent après un trait */
+.suggested + :not(.suggested) {
+  border-top: 1px solid var(--border);
+}
+
+.suggested {
+  animation: appear 0.25s var(--smooth);
+}
+
 /* Même hauteur avec ou sans l'interrupteur du groupe */
 .group-header {
   display: flex;

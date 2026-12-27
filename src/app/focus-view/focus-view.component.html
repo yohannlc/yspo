@@ -158,7 +158,38 @@
       </div>
     </header>
 
-    <div class="list">
+    <div #list class="list">
+      <!-- Une recherche vise une playlist précise : les propositions s'effacent -->
+      @if (!search() && suggestion(); as suggestion) {
+        <div class="suggestions" [class.sticky]="!suggestion.isAnswered">
+          <h3>Propositions</h3>
+          <span class="muted" role="status">
+            @if (suggestion.status === 'loading') {
+              L'IA cherche…
+            } @else if (suggestion.status === 'error') {
+              {{ suggestion.error }}
+            } @else if (suggestion.isAnswered && !suggested().length) {
+              Aucune playlist ne convient.
+            }
+          </span>
+          @if (!suggestion.isAnswered) {
+            <button
+              type="button"
+              title="Demander à l'IA où ranger ce titre"
+              [disabled]="suggestion.status === 'loading'"
+              (click)="suggest(list)"
+            >
+              {{ suggestion.status === 'error' ? 'Réessayer' : 'Proposer' }}
+            </button>
+          }
+        </div>
+        @for (item of suggested(); track item.playlist.id) {
+          <ng-container
+            [ngTemplateOutlet]="row"
+            [ngTemplateOutletContext]="{ $implicit: item.playlist, confidence: item.confidence }"
+          />
+        }
+      }
       @for (entry of visibleEntries(); track entry.key) {
         @if (entry.group; as group) {
           <!-- Une recherche déplie les groupes, pour montrer ses résultats -->
@@ -237,15 +268,18 @@
   <app-player @player class="panel"></app-player>
 }
 
-<ng-template #row let-playlist let-inGroup="inGroup">
+<ng-template #row let-playlist let-inGroup="inGroup" let-confidence="confidence">
   @let status = contents.status().get(playlist.id);
-  <label class="playlist" [class.in-group]="inGroup">
+  <label class="playlist" [class.in-group]="inGroup" [class.suggested]="confidence">
     <span class="playlist-image">
       @if (playlist.image) {
         <img [src]="playlist.image" alt="" width="40" height="40" loading="lazy" />
       }
     </span>
     <span class="name" [title]="playlist.name">{{ playlist.name }}</span>
+    @if (confidence) {
+      <app-confidence [level]="confidence" />
+    }
     @if (status === 'error') {
       <button type="button" [attr.aria-label]="'Recharger la playlist ' + playlist.name" (click)="contents.reload(playlist.id)">
         Réessayer

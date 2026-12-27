@@ -2,6 +2,8 @@
   <app-welcome></app-welcome>
 } @else if (layout() === 'focus') {
   <app-focus-view role="main"></app-focus-view>
+} @else if (layout() === 'proposals') {
+  <app-proposals role="main"></app-proposals>
 } @else {
   <main class="content">
     <app-primeng-playlist #playlists (selectedPlaylistsChange)="selectedPlaylists = $event"></app-primeng-playlist>

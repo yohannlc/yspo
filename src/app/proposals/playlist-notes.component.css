@@ -1,0 +1,190 @@
+:host {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 1rem var(--gutter);
+}
+
+summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.75rem var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.count {
+  padding: 0.05rem 0.45rem;
+  border-radius: 1rem;
+  background-color: var(--border);
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+/* Une section se déplie et se replie en douceur */
+details {
+  interpolate-size: allow-keywords;
+}
+
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 0.3s var(--smooth),
+    content-visibility 0.3s allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+}
+
+/* Les lignes déjà là ne bougent pas : seules les nouvelles apparaissent */
+li,
+summary {
+  animation: appear 0.25s var(--smooth);
+}
+
+.saved {
+  animation: fade 0.3s ease-out;
+}
+
+ul {
+  list-style: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem 1.5rem;
+  padding: 0.9rem var(--gutter);
+  border-bottom: 1px solid var(--border);
+}
+
+.playlist {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 0.75rem;
+}
+
+h2 {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Degré de sélection : cinq crans, remplis jusqu'à celui choisi */
+.infos {
+  min-width: 0;
+}
+
+.levels {
+  display: flex;
+  margin-top: 0.15rem;
+}
+
+.levels label {
+  position: relative;
+  width: 1.6rem;
+  margin: 0;
+  padding: 0.55rem 0.1rem;
+  cursor: pointer;
+}
+
+.levels label::after {
+  content: '';
+  display: block;
+  height: 0.35rem;
+  border-radius: 1rem;
+  background-color: #4a4a4a;
+  transition: background-color 0.15s;
+}
+
+.levels .filled::after {
+  background-color: var(--primary-color);
+}
+
+.levels label:has(:focus-visible)::after {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.level {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+label,
+h3 {
+  display: block;
+  margin: 0 0 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.field p {
+  font-size: 0.9rem;
+}
+
+.field .empty,
+.field .status {
+  color: var(--text-muted);
+}
+
+.field .status {
+  min-height: 1.1rem;
+  font-size: 0.75rem;
+}
+
+.status button {
+  padding: 0;
+  background: none;
+  color: var(--primary-color);
+}
+
+/* Le champ grandit avec le texte */
+textarea {
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  resize: vertical;
+  transition: border-color 0.15s;
+}
+
+textarea:focus-visible {
+  border-color: var(--primary-color);
+  outline: none;
+}
+
+@media (max-width: 800px) {
+  li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* En dessous de 16px, iOS agrandit la page quand on écrit */
+  textarea {
+    font-size: 1rem;
+  }
+}

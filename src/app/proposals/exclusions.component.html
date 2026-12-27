@@ -1,0 +1,56 @@
+<button type="button" class="open" title="Playlists à ne pas proposer" (click)="searchInput.value = ''; open(dialog)">
+  Exclusions
+  @if (excluded().length) {
+    <span class="count">{{ excluded().length }}</span>
+  }
+</button>
+
+<!-- Un clic en dehors du contenu arrive sur la fenêtre elle-même et la ferme -->
+<dialog #dialog aria-labelledby="exclusions-title" (click)="closeIfOutside($event, dialog)">
+  <div class="content">
+    <div class="heading">
+      <h2 id="exclusions-title">Playlists exclues</h2>
+      <button type="button" class="close" aria-label="Fermer" (click)="dialog.close()">✕</button>
+    </div>
+    <p>Coche les playlists que l'IA ne doit pas te proposer.</p>
+    <input
+      #searchInput
+      type="search"
+      placeholder="Rechercher une playlist ou un groupe"
+      aria-label="Rechercher une playlist ou un groupe"
+      (input)="search.set(searchInput.value)"
+    />
+
+    @if (saveError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+
+    @if (hasError()) {
+      <p class="error" role="alert">
+        Les playlists n'ont pas pu être chargées.
+        <button type="button" (click)="load()">Réessayer</button>
+      </p>
+    } @else if (!isReady()) {
+      <p class="loading-text">Chargement…</p>
+    } @else {
+      <ul>
+        @for (playlist of shown(); track playlist.id) {
+          <li>
+            <label [class.excluded]="isExcluded(playlist.id)">
+              <input
+                #box
+                type="checkbox"
+                [checked]="isExcluded(playlist.id)"
+                (change)="toggle(playlist, box.checked)"
+              />
+              <app-cover [image]="playlist.image" />
+              <span class="name">{{ playlist.name }}</span>
+            </label>
+          </li>
+        } @empty {
+          <li><p>Aucune playlist trouvée.</p></li>
+        }
+      </ul>
+    }
+  </div>
+</dialog>

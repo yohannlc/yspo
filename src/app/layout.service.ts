@@ -1,7 +1,14 @@
 import { Injectable, signal } from '@angular/core';
+import { environment } from '../environments/environment';
 
-/** `table` : titres en lignes et playlists en colonnes. `focus` : un titre à la fois. */
-export type Layout = 'table' | 'focus';
+/**
+ * `table` : titres en lignes et playlists en colonnes. `focus` : un titre à la fois.
+ * `proposals` : playlists proposées par l'IA, à noter.
+ */
+export type Layout = 'table' | 'focus' | 'proposals';
+
+/** Les propositions sont dans la base locale, absente du site en ligne. */
+export const LAYOUTS: Layout[] = environment.proposalsUrl ? ['table', 'focus', 'proposals'] : ['table', 'focus'];
 
 const LAYOUT_KEY = 'layout';
 
@@ -9,7 +16,7 @@ const LAYOUT_KEY = 'layout';
 @Injectable({ providedIn: 'root' })
 export class LayoutService {
   private readonly current = signal<Layout>(
-    localStorage.getItem(LAYOUT_KEY) === 'focus' ? 'focus' : 'table'
+    LAYOUTS.find((layout) => layout === localStorage.getItem(LAYOUT_KEY)) ?? 'table'
   );
   readonly layout = this.current.asReadonly();
 

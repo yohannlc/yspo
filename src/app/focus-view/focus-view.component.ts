@@ -11,12 +11,15 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, auditTime, catchError, map, mergeMap, range, takeUntil, tap } from 'rxjs';
 import { PlaybackService } from '../playback.service';
 import { PlayerComponent } from '../player/player.component';
+import { ConfidenceComponent } from '../proposals/confidence.component';
+import { SuggestionsService } from '../proposals/suggestions.service';
 import { PlaylistContentService } from '../playlist-content.service';
 import {
   ORDER_KEY,
@@ -57,6 +60,7 @@ const playerAnimation = trigger('player', [
   styleUrl: './focus-view.component.css',
   standalone: true,
   imports: [
+    ConfidenceComponent,
     NgTemplateOutlet,
     PlayerComponent,
     PrimengPlaylistComponent,
@@ -78,6 +82,7 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly contents = inject(PlaylistContentService);
   readonly playback = inject(PlaybackService);
+  readonly suggestions = inject(SuggestionsService);
 
   readonly rowHeight = 64;
   readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -164,7 +169,29 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
     return this.playlists().filter(({ id }) => this.contents.has(id, target)).length;
   });
 
+  // --- PROPOSITIONS DE L'IA ---
+
+  /** Ce que l'IA propose pour le titre visé ; null sans titre, ou si elle n'est pas disponible. */
+  readonly suggestion = computed(() => {
+    const id = this.target()?.id;
+    return id && this.suggestions.isAvailable ? this.suggestions.get(id) : null;
+  });
+  /** Playlists proposées, sauf celles supprimées depuis. */
+  readonly suggested = computed(() =>
+    (this.suggestion()?.proposals ?? []).flatMap(({ playlistId, confidence }) => {
+      const playlist = this.playlists().find(({ id }) => id === playlistId);
+      return playlist ? [{ playlist, confidence }] : [];
+    })
+  );
+
   constructor() {
+    effect(
+      () => {
+        const id = this.target()?.id;
+        if (id) untracked(() => this.suggestions.load(id));
+      },
+      { allowSignalWrites: true }
+    );
     // Dès que le titre lancé est en lecture, on suit celle-ci, qui passera aux suivants.
     effect(
       () => {
@@ -459,6 +486,14 @@ export class FocusViewComponent implements OnInit, AfterViewInit {
         },
         complete: () => this.arePlaylistsLoading.set(false),
       });
+  }
+
+  /** Demande à l'IA où ranger le titre visé ; sa réponse s'affichera en haut de la liste. */
+  suggest(list: HTMLElement): void {
+    const target = this.target();
+    if (!target) return;
+    this.suggestions.ask(target);
+    list.scrollTo({ top: 0, behavior: this.reducedMotion ? 'auto' : 'smooth' });
   }
 
   // --- LECTURE ---

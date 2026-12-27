@@ -4,6 +4,8 @@ import { SpotifyService } from './spotify.service';
 
 export const GROUPS_KEY = 'playlistGroups';
 export const ORDER_KEY = 'playlistOrder';
+/** Dernière liste connue des playlists de l'utilisateur. */
+export const OWN_PLAYLISTS_KEY = 'ownPlaylists';
 /** Préfixe des groupes dans l'ordre de la liste ; un id Spotify ne contient pas de « : ». */
 export const GROUP_PREFIX = 'group:';
 const MAX_PLAYLISTS = 200;

@@ -1,0 +1,42 @@
+# Base de données locale, pour le développement uniquement.
+# Les ports ne sont ouverts que sur cette machine : le mot de passe n'a rien de secret.
+name: yspo
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: yspo
+      POSTGRES_PASSWORD: yspo
+      POSTGRES_DB: yspo
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Exécuté une seule fois, quand la base est créée
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Par le réseau : pendant l'initialisation, Postgres ne répond qu'en local
+      test: pg_isready -h 127.0.0.1 -U yspo
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Le navigateur ne sait pas parler à Postgres : PostgREST expose le schéma `api` en HTTP
+  api:
+    image: postgrest/postgrest:v16.8
+    environment:
+      PGRST_DB_URI: postgres://yspo:yspo@db:5432/yspo
+      PGRST_DB_SCHEMAS: api
+      PGRST_DB_ANON_ROLE: web
+      PGRST_SERVER_CORS_ALLOWED_ORIGINS: http://127.0.0.1:8888
+    ports:
+      - 127.0.0.1:3001:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

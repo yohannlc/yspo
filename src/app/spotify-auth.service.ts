@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../environments/environment';
+import { OWN_PLAYLISTS_KEY } from './playlist-list';
 
 interface TokenResponse {
   access_token: string;
@@ -84,6 +85,8 @@ export class SpotifyAuthService {
       })
     );
     localStorage.setItem(STORAGE.scopes, SPOTIFY_SCOPES);
+    // C'est peut-être un autre compte
+    localStorage.removeItem(OWN_PLAYLISTS_KEY);
     this.authError.set(null);
     this.authenticated.set(true);
   }

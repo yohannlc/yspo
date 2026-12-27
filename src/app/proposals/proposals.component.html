@@ -1,0 +1,168 @@
+<section class="panel" aria-labelledby="proposals-title">
+  <header>
+    <div class="actions">
+      <app-exclusions #exclusions></app-exclusions>
+      <app-settings></app-settings>
+    </div>
+    <h1 id="proposals-title">Propositions</h1>
+    <p class="muted">
+      @if (shownCount()) {
+        {{ ratedCount() }} {{ ratedCount() > 1 ? 'notées' : 'notée' }} sur {{ shownCount() }}
+        @if (ratedCount()) {
+          · moyenne {{ average() }} / 5
+        }
+      } @else if (isLoading()) {
+        Chargement…
+      } @else if (!hasError()) {
+        Aucune proposition.
+      }
+    </p>
+    <div class="toolbar">
+      <div class="tabs" role="group" aria-label="Onglets">
+        <button type="button" [attr.aria-pressed]="tab() === 'tracks'" (click)="showTab('tracks')">Titres</button>
+        <button type="button" [attr.aria-pressed]="tab() === 'playlists'" (click)="showTab('playlists')">
+          Playlists
+        </button>
+      </div>
+      @if (tab() === 'playlists') {
+        <input
+          #searchInput
+          type="search"
+          class="search"
+          placeholder="Rechercher"
+          aria-label="Rechercher une playlist ou un groupe"
+          [value]="playlistSearch()"
+          (input)="playlistSearch.set(searchInput.value)"
+        />
+      }
+    </div>
+  </header>
+
+  @if (tab() === 'playlists') {
+    <app-playlist-notes [excluded]="exclusions.excluded()" [search]="playlistSearch()"></app-playlist-notes>
+  } @else if (hasError()) {
+    <p class="message" role="alert">
+      <span>La base de données locale ne répond pas. Lance Docker, puis <code>docker compose up -d</code>.</span>
+      <button type="button" (click)="load()">Réessayer</button>
+    </p>
+  } @else if (shownCount()) {
+    <div #table class="table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Titre</th>
+            <th scope="col" class="playlist">Playlists proposées</th>
+            <th scope="col" class="rating">Ta note</th>
+            <th scope="col" class="add">Spotify</th>
+          </tr>
+        </thead>
+        <!-- Un tbody par titre, une ligne par playlist proposée -->
+        @for (group of groups(); track group.track.id; let index = $index) {
+          @let song = group.track;
+          <tbody [class.playing]="isSameTrack(song, playback.track())">
+            @for (proposal of group.proposals; track proposal.id) {
+              <tr>
+                @if ($first) {
+                  <td [attr.rowspan]="group.proposals.length">
+                    <div class="track">
+                      <a
+                        class="cover"
+                        [href]="song.songUrl"
+                        target="_blank"
+                        rel="noopener"
+                        title="Lire"
+                        [attr.aria-label]="'Lire ' + song.name"
+                        (click)="play($event, index)"
+                      >
+                        @if (song.albumImage) {
+                          <img [src]="song.albumImage" alt="" width="48" height="48" loading="lazy" />
+                        }
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                      </a>
+                      <div class="infos">
+                        <div class="name" [title]="song.name">{{ song.name }}</div>
+                        <div class="muted" [title]="song.artist">{{ song.artist }}</div>
+                      </div>
+                    </div>
+                  </td>
+                }
+                <td class="playlist">
+                  <div class="choice">
+                    <div class="name" [title]="proposal.playlist ?? ''">{{ proposal.playlist ?? 'Aucune' }}</div>
+                    <app-confidence [level]="proposal.confidence" />
+                  </div>
+                </td>
+                <td class="rating">
+                  <!-- Recliquer sur la note choisie l'efface -->
+                  <div
+                    class="stars"
+                    role="radiogroup"
+                    [attr.aria-label]="'Note de ' + (proposal.playlist ?? 'Aucune') + ' pour ' + song.name"
+                  >
+                    @for (star of stars; track star) {
+                      <label [class.filled]="star <= (proposal.rating ?? 0)">
+                        <input
+                          type="radio"
+                          class="visually-hidden"
+                          [name]="'rating-' + proposal.id"
+                          [attr.aria-label]="star + (star > 1 ? ' étoiles' : ' étoile')"
+                          [checked]="star === proposal.rating"
+                          (click)="clearIfSame(proposal, star)"
+                          (change)="rate(proposal, star)"
+                        />
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m12 2.5 2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.6 6.8-.8z" />
+                        </svg>
+                      </label>
+                    }
+                  </div>
+                </td>
+                <td class="add">
+                  @if (proposal.playlistId && targetIds().has(proposal.playlistId)) {
+                    @switch (contents.status().get(proposal.playlistId)) {
+                      @case ('loaded') {
+                        @let added = contents.has(proposal.playlistId, song);
+                        <button
+                          type="button"
+                          [class.added]="added"
+                          [disabled]="contents.isLocked(proposal.playlistId, song)"
+                          [title]="added ? 'Retirer de la playlist' : 'Ajouter à la playlist'"
+                          [attr.aria-label]="
+                            (added ? 'Ajouté, retirer ' : 'Ajouter ') +
+                            song.name +
+                            (added ? ' de ' : ' à ') +
+                            proposal.playlist
+                          "
+                          (click)="contents.toggle(proposal.playlistId, song, !added)"
+                        >
+                          {{ added ? '✓ Ajouté' : 'Ajouter' }}
+                        </button>
+                      }
+                      @case ('error') {
+                        <button type="button" (click)="contents.reload(proposal.playlistId)">Réessayer</button>
+                      }
+                      @default {
+                        <button type="button" disabled aria-label="Lecture de la playlist">…</button>
+                      }
+                    }
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+  }
+
+  @if (actionError() ?? contents.updateError(); as error) {
+    <p class="message banner" role="alert">
+      {{ error }}
+      <button type="button" (click)="dismissError()">Fermer</button>
+    </p>
+  }
+</section>
+
+@if (playback.track()) {
+  <app-player class="panel"></app-player>
+}

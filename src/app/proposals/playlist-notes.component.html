@@ -1,0 +1,84 @@
+@if (hasError()) {
+  <p class="message" role="alert">
+    Les playlists n'ont pas pu être chargées.
+    <button type="button" (click)="load()">Réessayer</button>
+  </p>
+} @else if (!isReady()) {
+  <p class="message loading-text">Chargement…</p>
+} @else {
+  @for (section of sections(); track section.title) {
+    <details #details [open]="section.isOpen" (toggle)="onToggle(section.title, details.open)">
+      <summary>
+        {{ section.title }} <span class="count">{{ section.playlists.length }}</span>
+      </summary>
+      <ul>
+        @for (playlist of section.playlists; track playlist.id) {
+          <li>
+            <div class="playlist">
+              <app-cover [image]="playlist.image" />
+              <div class="infos">
+                <h2 [title]="playlist.name">{{ playlist.name }}</h2>
+                @let level = selectivities()[playlist.id] ?? 0;
+                <!-- Recliquer sur le degré choisi l'efface -->
+                <div class="levels" role="radiogroup" [attr.aria-label]="'Sélection de ' + playlist.name">
+                  @for (label of selectivityLabels; track label; let index = $index) {
+                    <label [class.filled]="index < level" [title]="label">
+                      <input
+                        type="radio"
+                        class="visually-hidden"
+                        [name]="'selectivity-' + playlist.id"
+                        [attr.aria-label]="label"
+                        [checked]="index + 1 === level"
+                        (click)="clearIfSame(playlist, index + 1)"
+                        (change)="select(playlist, index + 1)"
+                      />
+                    </label>
+                  }
+                </div>
+                <p class="level">Sélection : {{ level ? selectivityLabels[level - 1].toLowerCase() : 'à indiquer' }}</p>
+                @if (selectivityErrors()[playlist.id]) {
+                  <p class="level" role="alert">Non enregistré, réessaie.</p>
+                }
+              </div>
+            </div>
+            <div class="field">
+              <label [for]="'description-' + playlist.id">Ta description</label>
+              <textarea
+                #text
+                rows="2"
+                [id]="'description-' + playlist.id"
+                [value]="descriptions()[playlist.id] || ''"
+                placeholder="Qu'est-ce qui fait qu'un titre va ici ?"
+                (input)="edit(playlist, text.value)"
+                (blur)="flush()"
+              ></textarea>
+              <p class="status" role="status">
+                @switch (statuses()[playlist.id]) {
+                  @case ('saving') {
+                    Enregistrement…
+                  }
+                  @case ('saved') {
+                    <span class="saved">Enregistré</span>
+                  }
+                  @case ('error') {
+                    Non enregistré. <button type="button" (click)="retry(playlist)">Réessayer</button>
+                  }
+                }
+              </p>
+            </div>
+            <div class="field">
+              <h3>Ce que l'IA a compris</h3>
+              @if (summaries()[playlist.id]; as summary) {
+                <p>{{ summary }}</p>
+              } @else {
+                <p class="empty">Pas encore analysée.</p>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </details>
+  } @empty {
+    <p class="message">{{ search() ? 'Aucune playlist trouvée.' : 'Aucune playlist.' }}</p>
+  }
+}

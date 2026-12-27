@@ -1,0 +1,147 @@
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.open:hover,
+.close:hover {
+  background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+.count {
+  min-width: 1.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 1rem;
+  background-color: var(--border);
+  color: var(--text);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+dialog {
+  width: min(26rem, 100vw - 2rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background-color: rgb(0 0 0 / 60%);
+}
+
+/* Hauteur fixe : la fenêtre ne change pas de taille pendant une recherche */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: min(36rem, 100dvh - 4rem);
+  padding: 1.25rem;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  background: none;
+  color: var(--text-muted);
+}
+
+p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.error {
+  color: var(--text);
+}
+
+input[type='search'] {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 2rem;
+  background-color: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+ul {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+li {
+  animation: fade 0.2s ease-out;
+}
+
+label:hover {
+  background-color: var(--surface-hover);
+}
+
+input[type='checkbox'] {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--primary-color);
+  cursor: pointer;
+}
+
+.count {
+  animation: fade 0.2s ease-out;
+}
+
+app-cover {
+  transition: opacity 0.2s;
+}
+
+.name {
+  text-decoration: line-through transparent;
+  transition:
+    color 0.2s,
+    text-decoration-color 0.2s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Une playlist exclue s'efface, pour repérer d'un coup d'œil celles qui restent */
+.excluded app-cover {
+  opacity: 0.4;
+}
+
+.excluded .name {
+  color: var(--text-muted);
+  text-decoration-color: currentColor;
+}

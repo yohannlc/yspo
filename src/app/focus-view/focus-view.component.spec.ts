@@ -3,6 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { PlaybackService } from '../playback.service';
+import { Proposal } from '../proposals/proposals.service';
+import { Suggestion, SuggestionsService } from '../proposals/suggestions.service';
 import { SpotifyPlaybackState, Track } from '../spotify.models';
 import { SpotifyService } from '../spotify.service';
 import { FocusViewComponent } from './focus-view.component';
@@ -20,6 +22,7 @@ describe('FocusViewComponent', () => {
   let fixture: ComponentFixture<FocusViewComponent>;
   let component: FocusViewComponent;
   let element: HTMLElement;
+  let suggestions: jasmine.SpyObj<SuggestionsService>;
   const playing = signal<Track | null>(null);
   const canControl = signal(true);
   const playback = {
@@ -53,6 +56,8 @@ describe('FocusViewComponent', () => {
       'removeTracksFromPlaylist',
     ]);
     const item = (id: string) => ({ id, name: `Titre ${id}` });
+    suggestions = jasmine.createSpyObj('SuggestionsService', ['get', 'load', 'ask'], { isAvailable: true });
+    suggestions.get.and.returnValue({ status: 'idle', isAnswered: false, proposals: [] });
     api.getUserProfile.and.returnValue(of({ id: 'moi' }));
     api.getUserPlaylists.and.returnValue(
       of({
@@ -71,7 +76,7 @@ describe('FocusViewComponent', () => {
     );
     TestBed.configureTestingModule({
       imports: [FocusViewComponent],
-      providers: [provideNoopAnimations(), { provide: SpotifyService, useValue: api }],
+      providers: [provideNoopAnimations(), { provide: SpotifyService, useValue: api }, { provide: SuggestionsService, useValue: suggestions }],
     });
     TestBed.overrideComponent(FocusViewComponent, {
       set: { providers: [{ provide: PlaybackService, useValue: playback }] },
@@ -415,5 +420,60 @@ describe('FocusViewComponent', () => {
     playback.playTracks.and.returnValue(throwError(() => new Error('403')));
     component.play(click(), track('t1'), 0);
     expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  describe('propositions de l’IA', () => {
+    const suggest = (suggestion: Partial<Suggestion>) => {
+      suggestions.get.and.returnValue({ status: 'idle', isAnswered: false, proposals: [], ...suggestion });
+      component.selected.set(track(`t${++nextId}`));
+      fixture.detectChanges();
+    };
+    let nextId = 10;
+    const bar = () => element.querySelector<HTMLElement>('.suggestions');
+    const button = () => bar()!.querySelector('button');
+    const proposal = (playlistId: string, confidence = 'forte') => ({ playlistId, confidence }) as Proposal;
+
+    it('propose pour le titre visé, sur demande seulement', () => {
+      expect(bar()).toBeNull();
+      suggest({});
+      expect(suggestions.load).toHaveBeenCalledWith(component.target()!.id);
+      expect(suggestions.ask).not.toHaveBeenCalled();
+      button()!.click();
+      expect(suggestions.ask.calls.mostRecent().args[0].id).toBe(component.target()!.id);
+
+      suggest({ status: 'loading' });
+      expect(button()!.disabled).toBeTrue();
+      expect(bar()!.textContent).toContain('cherche');
+    });
+
+    it('montre les playlists proposées en tête, et y ajoute le titre', () => {
+      api.addTrackToPlaylist.and.returnValue(of({}));
+      suggest({ isAnswered: true, proposals: [proposal('a', 'moyenne'), proposal('supprimée')] });
+      const rows = element.querySelectorAll<HTMLElement>('.suggested');
+      expect(rows.length).toBe(1);
+      expect(rows[0].textContent).toContain('moyenne');
+      expect(button()).toBeNull();
+      rows[0].querySelector('input')!.click();
+      fixture.detectChanges();
+      expect(api.addTrackToPlaylist).toHaveBeenCalledOnceWith('a', component.target()!.id);
+      // La même playlist, plus bas dans la liste, suit
+      expect(switches().filter(({ checked }) => checked).length).toBe(2);
+    });
+
+    it('le dit quand rien ne convient, ou quand la demande échoue', () => {
+      suggest({ isAnswered: true });
+      expect(bar()!.textContent).toContain('Aucune playlist ne convient');
+      suggest({ status: 'error', error: 'Service arrêté' });
+      expect(bar()!.textContent).toContain('Service arrêté');
+      expect(button()!.textContent).toContain('Réessayer');
+    });
+
+    it('s’efface pendant une recherche de playlist', () => {
+      suggest({ isAnswered: true, proposals: [proposal('a')] });
+      component.search.set('b');
+      fixture.detectChanges();
+      expect(bar()).toBeNull();
+      expect(element.querySelector('.suggested')).toBeNull();
+    });
   });
 });
